@@ -18,6 +18,7 @@ const PERFIL_AUTOMATICO = {
 function convertirExtracto(filas, cuitPropio, perfil) {
   // La exportación de cobros de Mercado Pago se reconoce sola, elija el banco que se elija
   if (esMercadoPago_(filas)) return convertirMercadoPago(filas, cuitPropio);
+  if (esPagoNube_(filas)) return convertirPagoNube(filas);
   try {
     return convertirConPerfil_(filas, cuitPropio, perfil);
   } catch (e) {
@@ -147,12 +148,78 @@ function convertirMercadoPago(filas, cuitPropio) {
   return res;
 }
 
-/** base: [{ fecha:{y,m,d}, concepto, cpbte, importe }]. cuitsIgnorar: CUIT(s) a no usar, separados por coma. */
+/* ---------------------------------------------------------------------
+ * Pago Nube (Tienda Nube): exportación .csv con Cliente, Descripción, Fecha de creación,
+ * Monto de la venta, Tasa Pago Nube, Costo de cuotas Pago Nube, Impuestos - SIRTAC...
+ *   - Una línea por fila: fecha de creación (sin hora), monto de la venta, y el cliente como
+ *     etiqueta y contacto. Sin cliente (retiros), la etiqueta es la descripción.
+ *   - Al final, con la última fecha del extracto, tres líneas con la suma de Tasa Pago Nube,
+ *     Costo de cuotas Pago Nube e Impuestos - SIRTAC.
+ *   - Estado de cuenta sugerido con el prefijo "TN".
+ * --------------------------------------------------------------------- */
+const PN_TOTALES = ['Tasa Pago Nube', 'Costo de cuotas Pago Nube', 'Impuestos - SIRTAC'];
+
+function columnaPn_(enc, nombre) {
+  const n = normalizar(nombre);
+  return enc.findIndex(h => normalizar(texto(h)) === n);
+}
+
+function esPagoNube_(filas) {
+  for (let r = 0; r < Math.min(filas.length, 10); r++) {
+    const f = filas[r] || [];
+    if (columnaPn_(f, 'Tasa Pago Nube') >= 0 && columnaPn_(f, 'Monto de la venta') >= 0) return true;
+  }
+  return false;
+}
+
+function convertirPagoNube(filas) {
+  let fe = 0;
+  while (fe < filas.length && columnaPn_(filas[fe] || [], 'Tasa Pago Nube') < 0) fe++;
+  const enc = filas[fe];
+  const c = {
+    cliente: columnaPn_(enc, 'Cliente'), desc: columnaPn_(enc, 'Descripción'),
+    fecha: columnaPn_(enc, 'Fecha de creación'), monto: columnaPn_(enc, 'Monto de la venta')
+  };
+  if (c.fecha < 0 || c.monto < 0) throw new Error('Faltan las columnas "Fecha de creación" o "Monto de la venta" en el extracto de Pago Nube');
+  const cols = PN_TOTALES.map(t => columnaPn_(enc, t));
+  const sumas = PN_TOTALES.map(() => 0);
+  const avisos = [];
+  PN_TOTALES.forEach((t, i) => { if (cols[i] < 0) avisos.push('No está la columna "' + t + '"'); });
+
+  const base = [];
+  let ultima = null, sinFecha = 0;
+  for (let r = fe + 1; r < filas.length; r++) {
+    const f = filas[r] || [];
+    if (!f.some(v => texto(v) !== '')) continue;
+    const fecha = convertirFecha(f[c.fecha]);
+    if (!fecha) { sinFecha++; continue; }
+    const cliente = c.cliente >= 0 ? limpiar(texto(f[c.cliente])) : '';
+    const etiqueta = cliente || (c.desc >= 0 ? limpiar(texto(f[c.desc])) : '') || 'Movimiento';
+    base.push({ fecha, concepto: etiqueta, cpbte: '', importe: redondear_(numero(f[c.monto])), contacto: cliente });
+    cols.forEach((col, i) => { if (col >= 0) sumas[i] += numero(f[col]); });
+    if (!ultima || serialExcel(fecha.y, fecha.m, fecha.d) > serialExcel(ultima.y, ultima.m, ultima.d)) ultima = fecha;
+  }
+  if (!base.length) throw new Error('No encontré movimientos en el extracto de Pago Nube');
+
+  PN_TOTALES.forEach((t, i) => {
+    const total = redondear_(sumas[i]);
+    if (cols[i] >= 0 && total) base.push({ fecha: ultima, concepto: t, cpbte: '', importe: total, contacto: '' });
+  });
+  if (sinFecha) avisos.push(sinFecha + ' fila(s) sin fecha de creación se omitieron');
+
+  const res = armarResultado(base, '');
+  res.estadoSugerido = 'TN ' + res.estadoSugerido;
+  res.avisos = avisos;
+  return res;
+}
+
+/** base: [{ fecha:{y,m,d}, concepto, cpbte, importe, contacto? }]. cuitsIgnorar: CUIT(s) a no usar, separados por coma. */
 function armarResultado(base, cuitsIgnorar) {
   const movs = [];
   let ingresos = 0, egresos = 0, min = null, max = null, conCuit = 0;
   for (const b of base) {
-    const cuit = extraerCuit(b.concepto, cuitsIgnorar);
+    // contacto: si el lector ya lo trae (por ejemplo, el nombre del cliente), se usa ese
+    const cuit = b.contacto !== undefined ? b.contacto : extraerCuit(b.concepto, cuitsIgnorar);
     if (cuit) conCuit++;
     if (b.importe >= 0) ingresos += b.importe; else egresos += b.importe;
     const serial = serialExcel(b.fecha.y, b.fecha.m, b.fecha.d);
