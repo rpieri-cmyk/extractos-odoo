@@ -32,7 +32,7 @@ Los bancos se configuran en [public/config/bancos.json](public/config/bancos.jso
 | Credicoop | SaldMovs .xls | Probado |
 | Ciudad | PDF del resumen de cuenta; Excel con encabezados | Probado |
 | Ciudad (home banking) | Excel del home banking | Probado |
-| Provincia | PDF del extracto informativo | PDF probado; Excel sin probar |
+| Provincia | PDF del extracto informativo; Excel de Consulta de movimientos (.xls) | Probado |
 | Nación | Excel (columnas de la macro) | Sin probar |
 | Automático | Cualquier planilla con encabezados habituales | Genérico |
 
