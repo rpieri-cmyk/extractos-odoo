@@ -34,6 +34,7 @@ Los bancos se configuran en [public/config/bancos.json](public/config/bancos.jso
 | Ciudad (home banking) | Excel del home banking | Probado |
 | Provincia | PDF del extracto informativo; Excel de Consulta de movimientos (.xls) | Probado |
 | Nación | Excel (columnas de la macro) | Sin probar |
+| Mercado Pago | Exportación de cobros (.xlsx/.csv): fecha de liquidación, importe bruto, e-mail y CUIT; a fin de mes, una línea con los descuentos (tarifa, comisión de terceros, envío y cupón). Se reconoce sola aunque se elija otro banco | Probado |
 | Automático | Cualquier planilla con encabezados habituales | Genérico |
 
 Si las columnas de un banco no coinciden con el archivo, la página intenta detectar los encabezados automáticamente y lo avisa. Los PDF se leen con un lector propio para cada banco (Ciudad y Provincia). Para agregar otro banco en PDF hay que escribir su lector en `public/lib/conversion.js`.
