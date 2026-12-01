@@ -6,9 +6,13 @@
 // Encabezados habituales, para cuando las columnas del perfil no encuentran movimientos
 // (por ejemplo, el banco cambió el formato de su exportación).
 const PERFIL_AUTOMATICO = {
-  nombre: 'detección automática', filaEncabezado: 0, fecha: 'fecha',
-  concepto: 'concepto|descripcion|detalle|movimiento', cpbte: 'comprobante|cpbte|referencia|nro',
-  debito: 'debito|debe|egreso', credito: 'credito|haber|ingreso', importe: 'importe|monto', invertir: false
+  // Encabezados en español y en inglés
+  nombre: 'detección automática', filaEncabezado: 0, fecha: 'fecha|date',
+  concepto: 'concepto|descripcion|detalle|movimiento|description|details|detail|narrative|memo|concept|payee',
+  cpbte: 'comprobante|cpbte|referencia|nro|reference|ref|check|cheque',
+  debito: 'debito|debe|egreso|debit|withdrawal|paid out|money out',
+  credito: 'credito|haber|ingreso|credit|deposit|paid in|money in',
+  importe: 'importe|monto|amount', invertir: false
 };
 
 function convertirExtracto(filas, cuitPropio, perfil) {
