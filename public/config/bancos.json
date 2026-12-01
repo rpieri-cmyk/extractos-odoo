@@ -36,10 +36,10 @@
       "estado": "Sin probar", "notas": "Excel del extracto de Banco Nación"
     },
     {
-      "nombre": "Provincia", "filaEncabezado": 5,
-      "fecha": "B", "concepto": "C", "cpbte": "",
-      "debito": "", "credito": "", "importe": "D", "invertir": false,
-      "estado": "Probado (PDF)", "notas": "PDF del extracto informativo, o Excel/CSV"
+      "nombre": "Provincia", "filaEncabezado": 0,
+      "fecha": "fecha", "concepto": "descripcion", "cpbte": "",
+      "debito": "", "credito": "", "importe": "importe", "invertir": false,
+      "estado": "Probado", "notas": "PDF del extracto informativo o Excel de Consulta de movimientos"
     },
     {
       "nombre": "Automático (detectar encabezados)", "filaEncabezado": 0,
