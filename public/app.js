@@ -297,8 +297,8 @@
     c.innerHTML = '';
     c.append(
       cifra('Movimientos', r.movs.length),
-      cifra('Con CUIT', r.conCuit),
-      cifra('Sin CUIT', r.movs.length - r.conCuit),
+      cifra('Con contacto', r.conCuit),
+      cifra('Sin contacto', r.movs.length - r.conCuit),
       cifra('Ingresos', importe(r.ingresos)),
       cifra('Egresos', importe(r.egresos)),
       cifra('Neto', importe(r.neto), r.neto < 0 ? 'negativo' : '')
