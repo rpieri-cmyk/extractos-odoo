@@ -31,9 +31,10 @@ function convertirConPerfil_(filas, cuitPropio, perfil) {
   }
 
   const base = [];
+  const orden = ordenDeFechas(filas.slice(enc.inicio).map(f => f[enc.fecha]));
   for (let r = enc.inicio; r < filas.length; r++) {
     const f = filas[r];
-    const fecha = convertirFecha(f[enc.fecha]);
+    const fecha = convertirFecha(f[enc.fecha], orden);
     if (!fecha) continue; // filas vacías, encabezados, separadores o totales
     const concepto = limpiar(enc.concepto.map(c => texto(f[c])).filter(Boolean).join(' '));
     const cpbte = enc.cpbte >= 0 ? texto(f[enc.cpbte]) : '';
@@ -295,30 +296,109 @@ function esCuitValido(c) {
   return dv === Number(c[10]);
 }
 
-/** Acepta "30/10/2026", "30-10-2026", "30.10.26", "2026-10-30" o un serial de fecha. Devuelve {y,m,d} o null. */
+/**
+ * Lector de fechas. Reconoce, entre otros:
+ *   30/10/2026 · 30-10-26 · 30.10.2026 · 30 10 2026     (día/mes/año, lo habitual en Argentina)
+ *   10/30/2026                                         (mes/día/año, si la columna lo indica: ver ordenDeFechas)
+ *   2026-10-30 · 2026/10/30 · 2026-10-30T00:00:00      (año primero, ISO)
+ *   20261030                                           (sin separadores)
+ *   30-oct-2026 · 30 OCT 26 · 30 de octubre de 2026    (mes en letras, español o inglés)
+ *   Oct 30, 2026 · October 30 2026                     (mes en letras primero)
+ *   jueves 30/10/2026 · 30/10/2026 14:35               (día de la semana u hora: se ignoran)
+ *   46325 (número o texto)                             (serial de fecha de Excel)
+ * orden: 'dmy' (por defecto) o 'mdy' para las fechas numéricas ambiguas.
+ * Devuelve {y,m,d} o null.
+ */
 const MESES = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8,
   sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
 
-function convertirFecha(v) {
-  if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number') {
-    if (v < 20000 || v > 80000) return null;
-    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 864e5);
-    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
-  }
-  const p = String(v).trim().split(/\s+/)[0].split(/[\/.\-]/);
-  // Mes en letras, como exporta Provincia: 26-nov-2026
-  if (p.length === 3 && /^\d+$/.test(p[0]) && /^[a-záéíóú]+$/i.test(p[1])) {
-    const mes = MESES[p[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').slice(0, 3)];
-    if (!mes) return null;
-    p[1] = String(mes);
-  }
-  if (p.length !== 3 || !p.every(x => /^\d+$/.test(x))) return null;
-  let d = Number(p[0]), m = Number(p[1]), y = Number(p[2]);
-  if (p[0].length === 4) { y = Number(p[0]); d = Number(p[2]); } // aaaa-mm-dd
+function mesDeTexto_(t) {
+  return MESES[String(t).toLowerCase().slice(0, 3)] || 0;
+}
+
+function fechaValida_(y, m, d) {
   if (y < 100) y += 2000;
-  if (d < 1 || d > 31 || m < 1 || m > 12 || y < 1990 || y > 2100) return null;
+  if (y < 1990 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const f = new Date(Date.UTC(y, m - 1, d));
+  if (f.getUTCMonth() !== m - 1) return null; // 31/02 y similares
   return { y, m, d };
+}
+
+function desdeSerial_(n) {
+  if (n < 20000 || n > 80000) return null;
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 864e5);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+}
+
+/** Prepara el texto: minúsculas, sin acentos, sin día de la semana, sin hora ni "de". */
+function textoFecha_(v) {
+  let s = String(v).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  s = s.replace(/^(lunes|martes|miercoles|jueves|viernes|sabado|domingo|lun|mar|mie|jue|vie|sab|dom|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\.?,?\s+/, '');
+  s = s.replace(/t\d{1,2}:\d{2}.*$/, '');               // ISO: 2026-10-30T00:00:00
+  s = s.replace(/\s+\d{1,2}:\d{2}(:\d{2})?(\s*[ap]\.?m\.?)?\s*(hs?\.?)?$/, ''); // hora al final
+  s = s.replace(/\bde(l)?\b/g, ' ').replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function convertirFecha(v, orden) {
+  if (v === null || v === undefined || v === '') return null;
+  if (v instanceof Date) return isNaN(v) ? null : fechaValida_(v.getFullYear(), v.getMonth() + 1, v.getDate());
+  if (typeof v === 'number') {
+    if (v >= 19900101 && v <= 21001231) return convertirFecha(String(Math.floor(v)), orden); // 20261030
+    return desdeSerial_(v);
+  }
+  const s = textoFecha_(v);
+  if (!s) return null;
+  let m;
+  // Año primero: 2026-10-30, 2026/10/30, 2026.10.30
+  if ((m = s.match(/^(\d{4})[\/.\-\s](\d{1,2})[\/.\-\s](\d{1,2})$/))) return fechaValida_(+m[1], +m[2], +m[3]);
+  // Numérica de tres partes: 30/10/2026, 10/30/2026, 30-10-26, 30 10 2026
+  if ((m = s.match(/^(\d{1,2})[\/.\-\s](\d{1,2})[\/.\-\s](\d{2}|\d{4})$/))) {
+    const a = +m[1], b = +m[2], y = +m[3];
+    if (a > 12) return fechaValida_(y, b, a);
+    if (b > 12) return fechaValida_(y, a, b);
+    return orden === 'mdy' ? fechaValida_(y, a, b) : fechaValida_(y, b, a);
+  }
+  // Día y mes en letras: 30-oct-2026, 30 octubre 2026, 30/oct/26, 30.oct.2026
+  if ((m = s.match(/^(\d{1,2})[\/.\-\s]+([a-z]{3,})\.?[\/.\-\s,]+(\d{2}|\d{4})$/))) {
+    const mes = mesDeTexto_(m[2]);
+    return mes ? fechaValida_(+m[3], mes, +m[1]) : null;
+  }
+  // Mes en letras primero: oct 30, 2026 · october 30 2026 · oct-30-2026
+  if ((m = s.match(/^([a-z]{3,})\.?[\/.\-\s]+(\d{1,2}),?[\/.\-\s]+(\d{2}|\d{4})$/))) {
+    const mes = mesDeTexto_(m[1]);
+    return mes ? fechaValida_(+m[3], mes, +m[2]) : null;
+  }
+  // Mes en letras y año, con el día al final: 2026-oct-30
+  if ((m = s.match(/^(\d{4})[\/.\-\s]+([a-z]{3,})\.?[\/.\-\s]+(\d{1,2})$/))) {
+    const mes = mesDeTexto_(m[2]);
+    return mes ? fechaValida_(+m[1], mes, +m[3]) : null;
+  }
+  // Sin separadores: 20261030 (año primero) o 30102026 (día primero)
+  if ((m = s.match(/^(\d{8})$/))) {
+    const t = m[1];
+    if (/^(19|20)\d{2}(0[1-9]|1[0-2])/.test(t)) return fechaValida_(+t.slice(0, 4), +t.slice(4, 6), +t.slice(6, 8));
+    return fechaValida_(+t.slice(4, 8), +t.slice(2, 4), +t.slice(0, 2));
+  }
+  // Serial de Excel guardado como texto
+  if (/^\d{5}(\.\d+)?$/.test(s)) return desdeSerial_(parseFloat(s));
+  return null;
+}
+
+/**
+ * Mira todas las fechas de una columna para decidir si las numéricas ambiguas (05/06/2026)
+ * son día/mes ('dmy', lo habitual) o mes/día ('mdy', exportaciones en formato de EE. UU.).
+ */
+function ordenDeFechas(valores) {
+  let dmy = 0, mdy = 0;
+  for (const v of valores) {
+    if (typeof v !== 'string') continue;
+    const m = textoFecha_(v).match(/^(\d{1,2})[\/.\-\s](\d{1,2})[\/.\-\s](\d{2}|\d{4})$/);
+    if (!m) continue;
+    if (+m[1] > 12) dmy++;
+    else if (+m[2] > 12) mdy++;
+  }
+  return mdy > 0 && dmy === 0 ? 'mdy' : 'dmy';
 }
 
 /** Números como 1234.5, "1.234,56", "-1.234,56", "(1.234,56)", "$ 1.234,56", "1234,56-". */
@@ -369,7 +449,7 @@ function redondear_(x) { return Math.round(x * 100) / 100; }
 
 const API = {
   convertirExtracto, convertirPdf, armarResultado, resolverColumnas, extraerCuit, esCuitValido,
-  convertirFecha, numero, texto, limpiar, normalizar, serialExcel, fechaTexto, estadoDeCuenta,
+  convertirFecha, ordenDeFechas, numero, texto, limpiar, normalizar, serialExcel, fechaTexto, estadoDeCuenta,
   redondear: redondear_, PERFIL_AUTOMATICO
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
