@@ -68,7 +68,8 @@ function convertirConPerfil_(filas, cuitPropio, perfil) {
  *   - Importe: valor del producto (bruto).
  *   - Etiqueta: e-mail y documento de la contraparte; el CUIT/CUIL va como contacto.
  *   - Al último día de cada mes, una línea con la suma de los descuentos: tarifa de
- *     Mercado Pago, comisión de plataforma de terceros, costo de envío y descuento a la contraparte.
+ *     Mercado Pago, comisión de plataforma de terceros, costo de envío y descuento a la contraparte,
+ *     más lo que falte para llegar al monto recibido (impuestos o retenciones).
  * --------------------------------------------------------------------- */
 const MP_DESCUENTOS = ['mercadopago_fee', 'marketplace_fee', 'shipping_cost', 'coupon_fee'];
 
@@ -112,12 +113,15 @@ function convertirMercadoPago(filas, cuitPropio) {
 
     let desc = 0;
     MP_DESCUENTOS.forEach(k => { desc -= Math.abs(numero(val(f, k))); });
+    // Lo que Mercado Pago descontó además de esas columnas (impuestos, retenciones):
+    // va en la misma línea de fin de mes, para que el total coincida con lo acreditado
+    if (c.net_received_amount >= 0 && texto(val(f, 'net_received_amount')) !== '') {
+      const otros = redondear_(numero(val(f, 'net_received_amount')) - (bruto + desc));
+      diferencia += otros;
+      desc += otros;
+    }
     const clave = fecha.y + '-' + dos(fecha.m);
     meses[clave] = redondear_((meses[clave] || 0) + desc);
-
-    if (c.net_received_amount >= 0 && texto(val(f, 'net_received_amount')) !== '') {
-      diferencia += numero(val(f, 'net_received_amount')) - (bruto + desc);
-    }
     if (Math.abs(numero(val(f, 'amount_refunded'))) > 0) devueltas++;
   }
   if (!base.length) throw new Error('No encontré cobros aprobados con fecha de liquidación en la exportación de Mercado Pago');
@@ -131,8 +135,8 @@ function convertirMercadoPago(filas, cuitPropio) {
 
   diferencia = redondear_(diferencia);
   if (Math.abs(diferencia) >= 0.01) {
-    avisos.push('El monto recibido de Mercado Pago difiere en ' + diferencia.toFixed(2) +
-      ' del valor de los productos menos los descuentos (probablemente impuestos o retenciones que no están en esas columnas)');
+    avisos.push('La línea de descuentos de fin de mes incluye ' + Math.abs(diferencia).toFixed(2) +
+      ' que Mercado Pago descontó fuera de las columnas de tarifas (impuestos o retenciones), así el total coincide con el monto recibido');
   }
   if (omitidas) avisos.push(omitidas + ' operación(es) no aprobadas se omitieron');
   if (sinFecha) avisos.push(sinFecha + ' operación(es) sin fecha de liquidación se omitieron');
