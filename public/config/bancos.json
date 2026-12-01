@@ -48,6 +48,12 @@
       "estado": "Probado", "notas": "Exportación de cobros (.xlsx o .csv). Una línea por cobro y, a fin de mes, una con los descuentos"
     },
     {
+      "nombre": "Pago Nube", "filaEncabezado": 0,
+      "fecha": "fecha de creacion", "concepto": "cliente", "cpbte": "",
+      "debito": "", "credito": "", "importe": "monto de la venta", "invertir": false,
+      "estado": "Probado", "notas": "Extracto de Pago Nube (.csv). Una línea por venta o retiro y, al final, los totales de tasa, cuotas y SIRTAC"
+    },
+    {
       "nombre": "Automático (detectar encabezados)", "filaEncabezado": 0,
       "fecha": "fecha|date", "concepto": "concepto|descripcion|detalle|movimiento|description|details|detail|narrative|memo|concept|payee", "cpbte": "comprobante|cpbte|referencia|nro|reference|ref|check|cheque",
       "debito": "debito|debe|egreso|debit|withdrawal|paid out|money out", "credito": "credito|haber|ingreso|credit|deposit|paid in|money in", "importe": "importe|monto|amount", "invertir": false,
