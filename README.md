@@ -35,6 +35,7 @@ Los bancos se configuran en [public/config/bancos.json](public/config/bancos.jso
 | Provincia | PDF del extracto informativo; Excel de Consulta de movimientos (.xls) | Probado |
 | Nación | Excel (columnas de la macro) | Sin probar |
 | Mercado Pago | Exportación de cobros (.xlsx/.csv): fecha de liquidación, importe bruto, e-mail y CUIT; a fin de mes, una línea con los descuentos (tarifa, comisión de terceros, envío, cupón y lo que falte para llegar al monto recibido, como impuestos o retenciones). Se reconoce sola aunque se elija otro banco | Probado |
+| Pago Nube | Extracto .csv: fecha de creación sin hora, monto de la venta, cliente como etiqueta y contacto (los retiros, con la descripción); al final, tres líneas con la suma de Tasa Pago Nube, Costo de cuotas Pago Nube e Impuestos - SIRTAC. Estado de cuenta con prefijo "TN". Se reconoce solo | Probado |
 | Automático | Cualquier planilla con encabezados habituales | Genérico |
 
 Si las columnas de un banco no coinciden con el archivo, la página intenta detectar los encabezados automáticamente y lo avisa. Los PDF se leen con un lector propio para cada banco (Ciudad y Provincia). Para agregar otro banco en PDF hay que escribir su lector en `public/lib/conversion.js`.
