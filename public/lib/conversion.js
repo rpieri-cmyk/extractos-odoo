@@ -16,6 +16,8 @@ const PERFIL_AUTOMATICO = {
 };
 
 function convertirExtracto(filas, cuitPropio, perfil) {
+  // La exportación de cobros de Mercado Pago se reconoce sola, elija el banco que se elija
+  if (esMercadoPago_(filas)) return convertirMercadoPago(filas, cuitPropio);
   try {
     return convertirConPerfil_(filas, cuitPropio, perfil);
   } catch (e) {
@@ -57,6 +59,88 @@ function convertirConPerfil_(filas, cuitPropio, perfil) {
       '". Revisá las columnas de ese banco en la hoja "Bancos".');
   }
   return armarResultado(base, cuitPropio);
+}
+
+/* ---------------------------------------------------------------------
+ * Mercado Pago: exportación de cobros ("Export collection"), con encabezados como
+ * "Fecha de liquidación del dinero (date_released)".
+ *   - Fecha: fecha de liquidación del dinero.
+ *   - Importe: valor del producto (bruto).
+ *   - Etiqueta: e-mail y documento de la contraparte; el CUIT/CUIL va como contacto.
+ *   - Al último día de cada mes, una línea con la suma de los descuentos: tarifa de
+ *     Mercado Pago, comisión de plataforma de terceros, costo de envío y descuento a la contraparte.
+ * --------------------------------------------------------------------- */
+const MP_DESCUENTOS = ['mercadopago_fee', 'marketplace_fee', 'shipping_cost', 'coupon_fee'];
+
+function columnaMp_(enc, clave) {
+  return enc.findIndex(h => String(h).toLowerCase().indexOf('(' + clave + ')') >= 0);
+}
+
+function esMercadoPago_(filas) {
+  for (let r = 0; r < Math.min(filas.length, 10); r++) {
+    if (columnaMp_(filas[r] || [], 'date_released') >= 0) return true;
+  }
+  return false;
+}
+
+function convertirMercadoPago(filas, cuitPropio) {
+  let fe = 0;
+  while (fe < filas.length && columnaMp_(filas[fe] || [], 'date_released') < 0) fe++;
+  const enc = filas[fe];
+  const c = {};
+  ['date_released', 'counterpart_email', 'counterpart_name', 'buyer_document', 'status',
+    'transaction_amount', 'net_received_amount', 'amount_refunded'].concat(MP_DESCUENTOS)
+    .forEach(k => { c[k] = columnaMp_(enc, k); });
+  if (c.transaction_amount < 0) throw new Error('Falta la columna "Valor del producto (transaction_amount)" en la exportación de Mercado Pago');
+
+  const val = (f, k) => (c[k] >= 0 ? f[c[k]] : '');
+  const base = [];
+  const meses = {};
+  const avisos = [];
+  let omitidas = 0, sinFecha = 0, diferencia = 0, devueltas = 0;
+  for (let r = fe + 1; r < filas.length; r++) {
+    const f = filas[r] || [];
+    if (!f.some(v => texto(v) !== '')) continue;
+    const estado = normalizar(texto(val(f, 'status')));
+    if (estado && estado !== 'approved') { omitidas++; continue; }
+    const fecha = convertirFecha(val(f, 'date_released'));
+    if (!fecha) { sinFecha++; continue; }
+    const bruto = redondear_(numero(val(f, 'transaction_amount')));
+    const doc = limpiar(texto(val(f, 'buyer_document')));
+    const quien = texto(val(f, 'counterpart_email')) || texto(val(f, 'counterpart_name'));
+    base.push({ fecha, concepto: limpiar(quien + (doc ? ' ' + doc : '')), cpbte: '', importe: bruto });
+
+    let desc = 0;
+    MP_DESCUENTOS.forEach(k => { desc -= Math.abs(numero(val(f, k))); });
+    const clave = fecha.y + '-' + dos(fecha.m);
+    meses[clave] = redondear_((meses[clave] || 0) + desc);
+
+    if (c.net_received_amount >= 0 && texto(val(f, 'net_received_amount')) !== '') {
+      diferencia += numero(val(f, 'net_received_amount')) - (bruto + desc);
+    }
+    if (Math.abs(numero(val(f, 'amount_refunded'))) > 0) devueltas++;
+  }
+  if (!base.length) throw new Error('No encontré cobros aprobados con fecha de liquidación en la exportación de Mercado Pago');
+
+  Object.keys(meses).sort().forEach(k => {
+    if (!meses[k]) return;
+    const y = +k.slice(0, 4), m = +k.slice(5, 7);
+    const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    base.push({ fecha: { y, m, d: ultimo }, concepto: 'Descuentos Mercado Pago ' + dos(m) + '/' + y, cpbte: '', importe: meses[k] });
+  });
+
+  diferencia = redondear_(diferencia);
+  if (Math.abs(diferencia) >= 0.01) {
+    avisos.push('El monto recibido de Mercado Pago difiere en ' + diferencia.toFixed(2) +
+      ' del valor de los productos menos los descuentos (probablemente impuestos o retenciones que no están en esas columnas)');
+  }
+  if (omitidas) avisos.push(omitidas + ' operación(es) no aprobadas se omitieron');
+  if (sinFecha) avisos.push(sinFecha + ' operación(es) sin fecha de liquidación se omitieron');
+  if (devueltas) avisos.push(devueltas + ' operación(es) tienen montos devueltos: revisarlas');
+
+  const res = armarResultado(base, cuitPropio);
+  res.avisos = avisos;
+  return res;
 }
 
 /** base: [{ fecha:{y,m,d}, concepto, cpbte, importe }]. cuitsIgnorar: CUIT(s) a no usar, separados por coma. */
