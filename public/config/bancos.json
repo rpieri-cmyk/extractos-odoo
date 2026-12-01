@@ -43,9 +43,9 @@
     },
     {
       "nombre": "Automático (detectar encabezados)", "filaEncabezado": 0,
-      "fecha": "fecha", "concepto": "concepto|descripcion|detalle|movimiento", "cpbte": "comprobante|cpbte|referencia|nro",
-      "debito": "debito|debe|egreso", "credito": "credito|haber|ingreso", "importe": "importe|monto", "invertir": false,
-      "estado": "Genérico", "notas": "Busca los encabezados habituales (fecha, concepto, importe) en cualquier planilla"
+      "fecha": "fecha|date", "concepto": "concepto|descripcion|detalle|movimiento|description|details|detail|narrative|memo|concept|payee", "cpbte": "comprobante|cpbte|referencia|nro|reference|ref|check|cheque",
+      "debito": "debito|debe|egreso|debit|withdrawal|paid out|money out", "credito": "credito|haber|ingreso|credit|deposit|paid in|money in", "importe": "importe|monto|amount", "invertir": false,
+      "estado": "Genérico", "notas": "Busca los encabezados habituales (fecha, concepto, importe), en español o en inglés, en cualquier planilla"
     }
   ]
 }
