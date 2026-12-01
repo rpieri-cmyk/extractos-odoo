@@ -296,6 +296,9 @@ function esCuitValido(c) {
 }
 
 /** Acepta "30/10/2026", "30-10-2026", "30.10.26", "2026-10-30" o un serial de fecha. Devuelve {y,m,d} o null. */
+const MESES = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8,
+  sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
+
 function convertirFecha(v) {
   if (v === null || v === undefined || v === '') return null;
   if (typeof v === 'number') {
@@ -304,6 +307,12 @@ function convertirFecha(v) {
     return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
   }
   const p = String(v).trim().split(/\s+/)[0].split(/[\/.\-]/);
+  // Mes en letras, como exporta Provincia: 26-nov-2026
+  if (p.length === 3 && /^\d+$/.test(p[0]) && /^[a-záéíóú]+$/i.test(p[1])) {
+    const mes = MESES[p[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').slice(0, 3)];
+    if (!mes) return null;
+    p[1] = String(mes);
+  }
   if (p.length !== 3 || !p.every(x => /^\d+$/.test(x))) return null;
   let d = Number(p[0]), m = Number(p[1]), y = Number(p[2]);
   if (p[0].length === 4) { y = Number(p[0]); d = Number(p[2]); } // aaaa-mm-dd
