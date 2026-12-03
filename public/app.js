@@ -277,7 +277,7 @@
       movs: r.movs, conCuit: r.conCuit, ingresos: r.ingresos, egresos: r.egresos,
       neto: Conversion.redondear(r.ingresos + r.egresos), desde: r.desde, hasta: r.hasta,
       estadoSugerido: r.estadoSugerido, titular: r.titular || '', saldosOk: r.saldosOk === true,
-      avisos: r.avisos || []
+      avisos: r.avisos || [], contactoNombre: r.contactoNombre === true
     };
   }
 
@@ -329,9 +329,11 @@
       td(m.etiqueta, 'etiqueta');
       const tdCuit = document.createElement('td');
       const inp = document.createElement('input');
-      inp.type = 'text'; inp.value = m.cuit || ''; inp.maxLength = 120;
+      inp.type = 'text'; inp.value = m.cuit || '';
+      if (r.contactoNombre) inp.maxLength = 120;
+      else { inp.inputMode = 'numeric'; inp.maxLength = 13; }
       inp.setAttribute('aria-label', 'partner_id de la fila ' + (i + 1));
-      inp.addEventListener('change', () => { m.cuit = contacto(inp.value); inp.value = m.cuit; });
+      inp.addEventListener('change', () => { m.cuit = contacto(inp.value, r.contactoNombre); inp.value = m.cuit; });
       tdCuit.appendChild(inp);
       tr.appendChild(tdCuit);
       tb.appendChild(tr);
@@ -341,11 +343,10 @@
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  // Contacto: un CUIT (solo números y guiones) queda en 11 dígitos; un nombre se deja como está
-  function contacto(v) {
+  // Contacto: CUIT de 11 dígitos; solo en Pago Nube es el nombre del cliente y se deja como está
+  function contacto(v, esNombre) {
     const s = String(v || '').replace(/\s+/g, ' ').trim();
-    if (/^[\d\s.\-\/]*$/.test(s)) return s.replace(/\D/g, '').slice(0, 11);
-    return s;
+    return esNombre ? s : s.replace(/\D/g, '').slice(0, 11);
   }
 
   // Botón Descargar: abre una ventana para elegir la planilla (con o sin estado de cuenta)
@@ -394,7 +395,7 @@
       const conEstado = variante !== 'sin';
       const movs = datos.movs.map(m => ({
         serial: m.serial, importe: m.importe, etiqueta: m.etiqueta,
-        cuit: contacto(m.cuit)
+        cuit: contacto(m.cuit, datos.contactoNombre)
       }));
       if (!movs.length) throw new Error('No hay movimientos para exportar');
       const blob = new Blob([Salida.armarLibro(movs, estado, conEstado)],
