@@ -209,6 +209,7 @@ function convertirPagoNube(filas) {
 
   const res = armarResultado(base, '');
   res.estadoSugerido = 'TN ' + res.estadoSugerido;
+  res.contactoNombre = true; // el contacto es el nombre del cliente, no un CUIT
   res.avisos = avisos;
   return res;
 }
