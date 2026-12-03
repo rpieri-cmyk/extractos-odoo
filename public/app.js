@@ -329,9 +329,9 @@
       td(m.etiqueta, 'etiqueta');
       const tdCuit = document.createElement('td');
       const inp = document.createElement('input');
-      inp.type = 'text'; inp.value = m.cuit || ''; inp.inputMode = 'numeric'; inp.maxLength = 13;
+      inp.type = 'text'; inp.value = m.cuit || ''; inp.maxLength = 120;
       inp.setAttribute('aria-label', 'partner_id de la fila ' + (i + 1));
-      inp.addEventListener('change', () => { m.cuit = inp.value.replace(/\D/g, ''); inp.value = m.cuit; });
+      inp.addEventListener('change', () => { m.cuit = contacto(inp.value); inp.value = m.cuit; });
       tdCuit.appendChild(inp);
       tr.appendChild(tdCuit);
       tb.appendChild(tr);
@@ -339,6 +339,13 @@
     $('resultado').hidden = false;
     riel.procesado();
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Contacto: un CUIT (solo números y guiones) queda en 11 dígitos; un nombre se deja como está
+  function contacto(v) {
+    const s = String(v || '').replace(/\s+/g, ' ').trim();
+    if (/^[\d\s.\-\/]*$/.test(s)) return s.replace(/\D/g, '').slice(0, 11);
+    return s;
   }
 
   // Botón Descargar: abre una ventana para elegir la planilla (con o sin estado de cuenta)
@@ -387,7 +394,7 @@
       const conEstado = variante !== 'sin';
       const movs = datos.movs.map(m => ({
         serial: m.serial, importe: m.importe, etiqueta: m.etiqueta,
-        cuit: String(m.cuit || '').replace(/\D/g, '').slice(0, 11)
+        cuit: contacto(m.cuit)
       }));
       if (!movs.length) throw new Error('No hay movimientos para exportar');
       const blob = new Blob([Salida.armarLibro(movs, estado, conEstado)],
